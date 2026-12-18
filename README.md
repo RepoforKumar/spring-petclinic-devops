@@ -173,6 +173,22 @@ kubectl port-forward svc/spring-petclinic 8081:80
 
 Open [http://localhost:8081](http://localhost:8081). Keep the port-forward process running while using the page.
 
+## Deployment Evidence
+
+### Jenkins CI/CD Pipeline - Successful Build #10
+
+![Jenkins successful pipeline build](docs/images/jenkins-build-10.png)
+
+### Argo CD - Application Synced and Healthy
+
+![Argo CD application health](docs/images/argocd-synced-healthy.png)
+
+### Spring PetClinic - Running Application on EKS
+
+![Spring PetClinic application](docs/images/spring-petclinic-home.png)
+
+---
+
 ## Security and cost notes
 
 - Keep credentials out of source control; use IAM roles and Jenkins credentials.
