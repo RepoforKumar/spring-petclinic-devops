@@ -91,49 +91,29 @@ pipeline {
 
         stage('Checkout GitOps Repository') {
             steps {
-                dir('gitops') {
-                    git branch: 'main',
-                        credentialsId: 'github-gitops-credentials',
-                        url: "${GITOPS_REPO}"
-                }
+                checkoutGitOps(
+                    GITOPS_REPO,
+                    'github-gitops-credentials'
+                )
             }
         }
 
         stage('Update GitOps Image Tag') {
             steps {
-                dir('gitops') {
-                    sh """
-                        sed -i 's|spring-petclinic:[0-9]*|spring-petclinic:${BUILD_NUMBER}|' kubernetes/deployment.yaml
-
-                        echo "Updated image:"
-                        grep 'image:' kubernetes/deployment.yaml
-                    """
-                }
+                updateGitOpsImage(
+                    IMAGE_NAME,
+                    "${BUILD_NUMBER}"
+                )
             }
         }
 
         stage('Push GitOps Changes') {
             steps {
-                dir('gitops') {
-                    withCredentials([gitUsernamePassword(
-                        credentialsId: 'github-gitops-credentials',
-                        gitToolName: 'Default'
-                    )]) {
-                        sh '''
-                            git config user.name "Jenkins"
-                            git config user.email "jenkins@localhost"
-
-                            git add kubernetes/deployment.yaml
-
-                            if git diff --cached --quiet; then
-                                echo "No GitOps changes to commit."
-                            else
-                                git commit -m "Update Spring PetClinic image to build ${BUILD_NUMBER}"
-                                git push https://github.com/RepoforKumar/spring-petclinic-gitops.git HEAD:main
-                            fi
-                        '''
-                    }
-                }
+                pushGitOpsChanges(
+                    'github-gitops-credentials',
+                    GITOPS_REPO,
+                    "Update Spring PetClinic image to build ${BUILD_NUMBER}"
+                )
             }
         }
     }
