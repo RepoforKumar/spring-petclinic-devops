@@ -4,13 +4,42 @@
 pipeline {
     agent any
 
+    parameters {
+        string(
+            name: 'AWS_ACCOUNT_ID',
+            defaultValue: '',
+            description: 'Enter your AWS Account ID'
+        )
+
+        string(
+            name: 'AWS_REGION',
+            defaultValue: 'us-west-2',
+            description: 'Enter your AWS Region'
+        )
+    }
+
     environment {
-        AWS_ACCOUNT_ID = '271111372906'
-        AWS_REGION = 'us-west-2'
         IMAGE_NAME = 'spring-petclinic'
     }
 
     stages {
+
+        stage('Validate Parameters') {
+            steps {
+                script {
+                    if (!(params.AWS_ACCOUNT_ID ==~ /^[0-9]{12}$/)) {
+                        error('Invalid AWS Account ID. Enter a 12-digit account ID.')
+                    }
+
+                    if (!(params.AWS_REGION ==~ /^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$/)) {
+                        error('Invalid AWS Region format.')
+                    }
+                }
+
+                echo "AWS Account ID: ${params.AWS_ACCOUNT_ID}"
+                echo "AWS Region: ${params.AWS_REGION}"
+            }
+        }
 
         stage('Checkout') {
             steps {
@@ -45,7 +74,7 @@ pipeline {
 
         stage('ECR Login') {
             steps {
-                ecrLogin(AWS_ACCOUNT_ID, AWS_REGION)
+                ecrLogin(params.AWS_ACCOUNT_ID, params.AWS_REGION)
             }
         }
 
@@ -54,8 +83,8 @@ pipeline {
                 pushToEcr(
                     IMAGE_NAME,
                     "${BUILD_NUMBER}",
-                    AWS_ACCOUNT_ID,
-                    AWS_REGION
+                    params.AWS_ACCOUNT_ID,
+                    params.AWS_REGION
                 )
             }
         }
