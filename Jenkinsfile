@@ -1,4 +1,3 @@
-
 @Library('devops-shared-library') _
 
 pipeline {
@@ -20,6 +19,7 @@ pipeline {
 
     environment {
         IMAGE_NAME = 'spring-petclinic'
+        GITOPS_REPO = 'https://github.com/RepoforKumar/spring-petclinic-gitops.git'
     }
 
     stages {
@@ -28,7 +28,7 @@ pipeline {
             steps {
                 script {
                     if (!(params.AWS_ACCOUNT_ID ==~ /^[0-9]{12}$/)) {
-                        error('Invalid AWS Account ID. Enter a 12-digit account ID.')
+                        error('Invalid AWS Account ID.')
                     }
 
                     if (!(params.AWS_REGION ==~ /^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$/)) {
@@ -88,6 +88,54 @@ pipeline {
                 )
             }
         }
+
+        stage('Checkout GitOps Repository') {
+            steps {
+                dir('gitops') {
+                    git branch: 'main',
+                        credentialsId: 'github-gitops-credentials',
+                        url: "${GITOPS_REPO}"
+                }
+            }
+        }
+
+        stage('Update GitOps Image Tag') {
+            steps {
+                dir('gitops') {
+                    sh """
+                        sed -i 's|spring-petclinic:[0-9]*|spring-petclinic:${BUILD_NUMBER}|' kubernetes/deployment.yaml
+
+                        echo "Updated image:"
+                        grep 'image:' kubernetes/deployment.yaml
+                    """
+                }
+            }
+        }
+
+        stage('Push GitOps Changes') {
+            steps {
+                dir('gitops') {
+                    withCredentials([gitUsernamePassword(
+                        credentialsId: 'github-gitops-credentials',
+                        gitToolName: 'Default'
+                    )]) {
+                        sh '''
+                            git config user.name "Jenkins"
+                            git config user.email "jenkins@localhost"
+
+                            git add kubernetes/deployment.yaml
+
+                            if git diff --cached --quiet; then
+                                echo "No GitOps changes to commit."
+                            else
+                                git commit -m "Update Spring PetClinic image to build ${BUILD_NUMBER}"
+                                git push https://github.com/RepoforKumar/spring-petclinic-gitops.git HEAD:main
+                            fi
+                        '''
+                    }
+                }
+            }
+        }
     }
 
     post {
@@ -97,4 +145,3 @@ pipeline {
         }
     }
 }
-
