@@ -6,23 +6,60 @@ A hands-on DevOps project that automates the build, test, containerization and i
 
 ## Architecture
 
+The solution is split into three source repositories, with a clear separation between application CI, reusable pipeline logic, and Kubernetes desired state.
+
 ```mermaid
-flowchart TD
-    A[Application source on GitHub] --> B[Jenkins Pipeline]
-    B --> C[Jenkins Shared Library]
-    C --> D[Maven build]
-    D --> E[Maven tests]
-    E --> F[Build Docker image]
-    F --> G[Authenticate to Amazon ECR]
-    G --> H[Push versioned image to ECR]
-    H --> I[Checkout GitOps repository]
-    I --> J[Update Kubernetes deployment image tag]
-    J --> K[Commit and push GitOps change]
-    K --> L[Argo CD detects Git change]
-    L --> M[Amazon EKS deployment]
+flowchart LR
+    subgraph GITHUB["GitHub repositories"]
+        APP["spring-petclinic-devops<br/>Application source + Jenkinsfile"]
+        LIB["jenkins-shared-library<br/>Reusable Groovy steps"]
+        GITOPS["spring-petclinic-gitops<br/>Kubernetes manifests"]
+    end
+
+    subgraph CI["Jenkins CI pipeline"]
+        JOB["Pipeline job"]
+        BUILD["Maven package + tests"]
+        IMAGE["Docker build<br/>Tag = BUILD_NUMBER"]
+        PUSH["Authenticate + push image"]
+        UPDATE["Update deployment.yaml"]
+        COMMIT["Commit + push GitOps change"]
+        JOB --> BUILD --> IMAGE --> PUSH --> UPDATE --> COMMIT
+    end
+
+    ECR[("Amazon ECR<br/>spring-petclinic:<tag>")]
+    ARGO["Argo CD<br/>watches GitOps main"]
+    subgraph EKS["Amazon EKS cluster"]
+        DEPLOY["Kubernetes Deployment<br/>2 replicas"]
+        SVC["ClusterIP Service<br/>80 → 8080"]
+        PODS["Spring PetClinic pods"]
+        DEPLOY --> PODS
+        SVC --> PODS
+    end
+    USERS["Browser / tester"]
+
+    APP --> JOB
+    LIB -. "loaded by Jenkins" .-> JOB
+    PUSH --> ECR
+    COMMIT --> GITOPS
+    GITOPS --> ARGO
+    ARGO --> DEPLOY
+    USERS --> SVC
+
+    TF["Terraform<br/>provisions EKS infrastructure"] -. "cluster provisioned separately" .-> EKS
 ```
 
-The pipeline uses the Jenkins build number as the Docker image tag. For example, Jenkins build `10` publishes `spring-petclinic:10` and updates the GitOps deployment manifest to reference that tag.
+### Responsibility boundaries
+
+- **Application repository:** Java application source, Dockerfile and Jenkinsfile. Jenkins checks out this repository to start the CI workflow.
+- **Shared Library repository:** reusable Groovy steps imported by the Jenkinsfile. It keeps build, test, Docker, ECR and GitOps operations out of the application pipeline's main definition.
+- **GitOps repository:** the desired Kubernetes Deployment and Service configuration. Jenkins changes the image tag here; it does not directly deploy the application with `kubectl`.
+- **Amazon ECR:** stores versioned container images. The Jenkins build number is used as the image tag.
+- **Argo CD:** monitors the GitOps repository and reconciles the Kubernetes resources in EKS to match Git.
+- **Terraform:** provisions the EKS infrastructure separately. Cluster provisioning is deliberately outside the application GitOps repository.
+
+### Example deployment flow
+
+For the verified Jenkins build `10`, the pipeline pushed the image `spring-petclinic:10`, committed the updated image reference to the GitOps repository, and Argo CD reported the application as **Synced** and **Healthy**. The EKS Deployment was configured to use the `:10` image and both application pods were Ready.
 
 ## Repositories in this project
 
