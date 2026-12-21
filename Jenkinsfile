@@ -18,7 +18,7 @@ pipeline {
 
         booleanParam(
             name: 'UPDATE_GITOPS',
-            defaultValue: true,
+            defaultValue: false,
             description: 'Update GitOps repository after pushing image'
         )
     }
