@@ -15,6 +15,12 @@ pipeline {
             defaultValue: 'us-west-2',
             description: 'Enter your AWS Region'
         )
+
+        booleanParam(
+            name: 'UPDATE_GITOPS',
+            defaultValue: true,
+            description: 'Update GitOps repository after pushing image'
+        )
     }
 
     environment {
@@ -38,6 +44,7 @@ pipeline {
 
                 echo "AWS Account ID: ${params.AWS_ACCOUNT_ID}"
                 echo "AWS Region: ${params.AWS_REGION}"
+                echo "Update GitOps: ${params.UPDATE_GITOPS}"
             }
         }
 
@@ -90,6 +97,9 @@ pipeline {
         }
 
         stage('Checkout GitOps Repository') {
+            when {
+                expression { params.UPDATE_GITOPS }
+            }
             steps {
                 checkoutGitOps(
                     GITOPS_REPO,
@@ -99,6 +109,9 @@ pipeline {
         }
 
         stage('Update GitOps Image Tag') {
+            when {
+                expression { params.UPDATE_GITOPS }
+            }
             steps {
                 updateGitOpsImage(
                     IMAGE_NAME,
@@ -108,6 +121,9 @@ pipeline {
         }
 
         stage('Push GitOps Changes') {
+            when {
+                expression { params.UPDATE_GITOPS }
+            }
             steps {
                 pushGitOpsChanges(
                     'github-gitops-credentials',
