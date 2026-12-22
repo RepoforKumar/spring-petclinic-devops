@@ -199,3 +199,30 @@ Open [http://localhost:8081](http://localhost:8081). Keep the port-forward proce
 ## What this project demonstrates
 
 Jenkins Declarative Pipeline, Jenkins Shared Libraries, Maven build and tests, Docker image creation, Amazon ECR, secure Git credential handling, GitOps repository updates, Argo CD integration and Kubernetes deployment on Amazon EKS.
+
+## Step-by-step: reproduce the complete CI-to-GitOps workflow
+
+This sequence assumes Jenkins, the Shared Library, Amazon ECR, the GitOps repository, and an EKS cluster with Argo CD are already configured as described above.
+
+1. Prepare the application source and verify the Maven build:
+   ```bash
+   git clone https://github.com/RepoforKumar/spring-petclinic-devops.git
+   cd spring-petclinic-devops
+   mvn clean package
+   ```
+2. In Jenkins, configure the Global Pipeline Library with name `devops-shared-library`, repository `jenkins-shared-library`, and default version `main`. Its name must match the Jenkinsfile library declaration.
+3. Add the GitHub credential with ID `github-gitops-credentials`. Ensure the Jenkins agent has an IAM identity permitted to authenticate to and push to the target ECR repository. Keep credentials outside source control.
+4. Create a Jenkins Pipeline job using **Pipeline script from SCM**. Set the repository URL to this project, branch to `*/main`, and script path to `Jenkinsfile`.
+5. Run the job and provide `AWS_ACCOUNT_ID` and `AWS_REGION` when prompted. Follow the build, test, image, ECR, and GitOps stages in the Jenkins console.
+6. Verify the new build-number image tag exists in ECR and that `kubernetes/deployment.yaml` in the GitOps repository references that tag.
+7. Verify Argo CD reports the application as **Synced** and **Healthy**. Then check the Kubernetes rollout:
+   ```bash
+   kubectl get deployment,pods,svc
+   kubectl describe deployment spring-petclinic
+   ```
+   Confirm the expected replicas are Ready and the Deployment uses the new image tag. Use the port-forward command documented above to test the UI.
+8. For a later build, repeat the Jenkins run. Each build publishes a new tag and commits the desired image reference to Git; Argo CD reconciles that change. Git remains the source of truth.
+
+### Cleanup
+
+Remove the application through its GitOps source or Argo CD Application according to the GitOps repository instructions. Remove any separately created ingress/load balancer and EKS infrastructure using the owning configuration. Do not delete shared EKS infrastructure if other workloads depend on it.
